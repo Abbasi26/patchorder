@@ -18,6 +18,7 @@ def test_default_is_every_column_unchanged():
     assert parse_columns(None) == COLUMNS
     assert parse_columns("  ") == COLUMNS
     assert render_csv(report) == render_csv(report, COLUMNS)
+    assert COLUMNS[-3:] == ("kev_date", "kev_due", "kev_days_until_due")
 
 
 def test_selected_columns_keep_the_given_order():
@@ -27,6 +28,13 @@ def test_selected_columns_keep_the_given_order():
     assert rows[0] == ["cve_id", "priority", "owner"]
     assert len(rows) - 1 == len(full)
     assert rows[1] == [full[0]["cve_id"], full[0]["priority"], full[0]["owner"]]
+
+
+def test_kev_columns_can_be_selected_in_any_order():
+    report = run_demo(as_of="2026-11-03")
+    rows = _rows(render_csv(report, parse_columns("kev_days_until_due,kev_due,kev_date")))
+    assert rows[0] == ["kev_days_until_due", "kev_due", "kev_date"]
+    assert any(row == ["'-18", "2026-10-16", "2026-10-13"] for row in rows[1:])
 
 
 def test_unknown_and_duplicate_columns_are_usage_errors():

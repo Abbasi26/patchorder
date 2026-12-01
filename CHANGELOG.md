@@ -9,8 +9,8 @@
 - Dependencies: runtime, dev and build requirements in `pyproject.toml` are pinned to exact versions (`==`). CI installs from the hash-pinned `requirements-ci.txt` (`pip install --require-hashes`), then the project itself with `--no-deps`. Prompted by the malicious `agent-framework` 1.26.1/1.26.2 releases on PyPI ([MAL-2026-20101](https://osv.dev/vulnerability/MAL-2026-20101)); none of these projects depend on it.
 - `--columns NAMES` with `--format csv` on `scan` and `demo`: write only the named columns, in the given order. Unknown or repeated names exit 2 before any request.
 - Docs: `docs/windows-autopatch.md` maps findings to the Windows Autopatch approval model (automatic/manual approval, deferral, expedite, pause), with Microsoft sources. A test keeps its example in sync with the demo output.
-- KEV due dates: each KEV finding carries `kev_due_date` (KEV `dueDate`, or NVD `cisaActionDue` when no KEV file is loaded) and `kev_overdue_days` relative to the run's UTC date. Shown in Markdown, HTML, JSON (`as_of`) and as two new trailing CSV columns. Points are unchanged.
-- `--fail-on kev-overdue`: exit 4 when a KEV finding is past its due date.
+- KEV due dates: findings expose the added date, due date, due-date alias and signed days until due in text, HTML, JSON and CSV. Missing catalog dates can use the corresponding record fields. Overdue KEV findings sort first without changing points.
+- `--fail-on kev-overdue` exits 4 for missed deadlines; `--fail-on kev-due:N` covers today through day N and excludes overdue findings.
 - Ivanti-style release strings (`22.8R2.4`) are split into CPE version `22.8` and update `r2.4`.
 - Demo: fictional VPN gateway rows on Ivanti Connect Secure 22.8R2.4 and 22.8R2.5 with recorded NVD, KEV (catalog 2026.10.30) and EPSS data for CVE-2026-104935 and CVE-2026-111357.
 

@@ -6,18 +6,21 @@ import html
 import json
 from collections import OrderedDict
 
-from patchorder.report import Finding, Report
+from patchorder.report import Finding, Report, finding_sort_key
 
 
 def _due_text(finding: Finding, as_of: str | None) -> str:
-    """One clause about the KEV dueDate, or an empty string when there is none."""
+    """One clause about the KEV dueDate and signed remaining days."""
     if not finding.kev_due_date:
-        return ""
+        return "KEV due date unknown (days until due: unknown)"
     days = finding.kev_overdue_days
     if days:
         unit = "day" if days == 1 else "days"
-        return f"KEV due date {finding.kev_due_date} passed {days} {unit} before {as_of}"
-    return f"KEV due date {finding.kev_due_date}"
+        return (
+            f"KEV due date {finding.kev_due_date} passed {days} {unit} before {as_of} "
+            f"(days until due: {finding.kev_days_until_due})"
+        )
+    return f"KEV due date {finding.kev_due_date} (days until due: {finding.kev_days_until_due})"
 
 
 def _action(finding: Finding, extra: int, as_of: str | None = None) -> str:
@@ -28,9 +31,7 @@ def _action(finding: Finding, extra: int, as_of: str | None = None) -> str:
     )
     if finding.kev:
         sentence += f" {finding.cve_id} is listed in CISA KEV (exploited in the wild)."
-        due = _due_text(finding, as_of)
-        if due:
-            sentence += f" {due}."
+        sentence += f" {_due_text(finding, as_of)}."
     else:
         sentence += f" Highest issue: {finding.cve_id}."
     if finding.fixed_hint:
@@ -46,7 +47,8 @@ def _top_actions(report: Report) -> list[tuple[Finding, int]]:
     grouped: OrderedDict[str, list[Finding]] = OrderedDict()
     for finding in report.findings:
         grouped.setdefault(finding.asset_id, []).append(finding)
-    ranked = sorted(grouped.values(), key=lambda items: -items[0].points)
+    ranked = [sorted(items, key=finding_sort_key) for items in grouped.values()]
+    ranked.sort(key=lambda items: finding_sort_key(items[0]))
     return [(items[0], len(items) - 1) for items in ranked[:10]]
 
 
@@ -72,8 +74,8 @@ def _md_finding(finding: Finding, as_of: str | None = None) -> str:
     if finding.kev:
         lines.append(
             f"- CISA KEV: {finding.kev_name or finding.cve_id}"
-            + (f", added {finding.kev_date}" if finding.kev_date else "")
-            + (f", {_due_text(finding, as_of)}" if finding.kev_due_date else "")
+            + f", added {finding.kev_date or 'unknown'}"
+            + f", {_due_text(finding, as_of)}"
         )
     if finding.ransomware:
         lines.append("- Known ransomware campaign use: yes (CISA flag)")
@@ -297,9 +299,10 @@ a {{ color: #1f4e3d; }}
 def _kev_cell(finding: Finding) -> str:
     if not finding.kev:
         return ""
-    if finding.kev_overdue_days:
-        return f"KEV, overdue {finding.kev_overdue_days} d"
-    return "KEV"
+    added = html.escape(finding.kev_date or "unknown", quote=True)
+    due = html.escape(finding.kev_due_date or "unknown", quote=True)
+    remaining = "unknown" if finding.kev_days_until_due is None else str(finding.kev_days_until_due)
+    return f"KEV<br>added: {added}<br>due: {due}<br>days until due: {remaining}"
 
 
 def _finding_dict(finding: Finding) -> dict:
@@ -325,6 +328,8 @@ def _finding_dict(finding: Finding) -> dict:
         "kev_name": finding.kev_name,
         "kev_date": finding.kev_date,
         "kev_due_date": finding.kev_due_date,
+        "kev_due": finding.kev_due_date,
+        "kev_days_until_due": finding.kev_days_until_due,
         "kev_overdue_days": finding.kev_overdue_days,
         "points": finding.points,
         "score": [{"points": part.points, "text": part.text} for part in finding.parts],

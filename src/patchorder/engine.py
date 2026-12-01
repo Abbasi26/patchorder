@@ -95,6 +95,7 @@ def run_with_records(
     mode: str,
     warnings: list[str],
     sources: list[str],
+    as_of: str | None = None,
 ) -> Report:
     return assemble(
         name=inventory.name,
@@ -108,6 +109,7 @@ def run_with_records(
         previous_ids=previous_ids,
         warnings=warnings,
         sources=sources,
+        as_of=as_of,
     )
 
 
@@ -120,6 +122,7 @@ def live_scan(
     *,
     pinned_only: bool,
     extra_sources: list[str] | None = None,
+    as_of: str | None = None,
 ) -> Report:
     from patchorder.resolver import AUTO_USE_CONFIDENCE
 
@@ -178,5 +181,5 @@ def live_scan(
         mode="live",
         warnings=warnings,
         sources=sources,
+        as_of=as_of,
     )
-

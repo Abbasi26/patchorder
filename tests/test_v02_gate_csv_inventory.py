@@ -86,8 +86,11 @@ def test_csv_output_sorted_and_complete():
     rows = list(csv.DictReader(io.StringIO(text)))
     assert tuple(rows[0].keys()) == COLUMNS
     assert rows[0]["cve_id"] == "CVE-2023-44487" and rows[0]["kev"] == "yes"
-    priorities = [float(row["priority"]) for row in rows]
-    assert priorities == sorted(priorities, reverse=True)
+    overdue = [row for row in rows if int(row["kev_overdue_days"] or 0) > 0]
+    assert rows[:len(overdue)] == overdue
+    for group in (rows[:len(overdue)], rows[len(overdue):]):
+        priorities = [float(row["priority"]) for row in group]
+        assert priorities == sorted(priorities, reverse=True)
     assert {row["new_since_last_run"] for row in rows} <= {"yes", "no"}
 
 

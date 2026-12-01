@@ -5,14 +5,18 @@ from __future__ import annotations
 import csv
 import io
 import json
+from dataclasses import replace
 
-from patchorder.briefing import render_json, render_markdown
+import pytest
+
+from patchorder.briefing import _top_actions, render_html, render_json, render_markdown
 from patchorder.cpe import with_version
 from patchorder.csvout import render_csv
 from patchorder.engine import run_demo
 from patchorder.gate import evaluate_gates, parse_gate
 from patchorder.records import from_nvd_cve, parse_kev
-from patchorder.report import overdue_days
+from patchorder.errors import PatchorderError
+from patchorder.report import days_until_due, finding_sort_key, overdue_days
 from patchorder.versions import split_portable_update
 
 
@@ -43,11 +47,45 @@ def test_overdue_days():
     assert overdue_days("not a date", "2026-11-03") is None
 
 
+@pytest.mark.parametrize(
+    ("due", "as_of", "remaining"),
+    [
+        ("2026-11-30", "2026-12-01", -1),
+        ("2026-12-01", "2026-12-01T23:59:59+00:00", 0),
+        ("2026-12-02", "2026-12-01", 1),
+        ("2027-01-01", "2026-12-31", 1),
+        ("2028-03-01", "2028-02-29", 1),
+        (None, "2026-12-01", None),
+        ("invalid", "2026-12-01", None),
+    ],
+)
+def test_days_until_due_is_signed_and_date_safe(due, as_of, remaining):
+    assert days_until_due(due, as_of) == remaining
+
+
 def test_kev_and_nvd_due_dates_are_parsed():
     kev = parse_kev({"count": 1, "vulnerabilities": [{"cveID": "CVE-2026-104935", "dueDate": "2026-10-16"}]})
     assert kev.entries["CVE-2026-104935"].due_date == "2026-10-16"
     record = from_nvd_cve({"id": "CVE-2026-104935", "cisaExploitAdd": "2026-10-13", "cisaActionDue": "2026-10-16"})
     assert record.cisa_action_due == "2026-10-16"
+
+
+def test_record_dates_fill_missing_catalog_dates(monkeypatch):
+    from patchorder import engine
+
+    real_parse = parse_kev
+
+    def without_catalog_dates(payload):
+        catalog = real_parse(payload)
+        entry = catalog.entries["CVE-2026-104935"]
+        catalog.entries[entry.cve_id] = replace(entry, date_added=None, due_date=None)
+        return catalog
+
+    monkeypatch.setattr(engine, "parse_kev", without_catalog_dates)
+    finding = _by_asset(engine.run_demo(as_of="2026-10-14"))["vpn-gateway"]["CVE-2026-104935"]
+    assert finding.kev_date == "2026-10-13"
+    assert finding.kev_due_date == "2026-10-16"
+    assert finding.kev_days_until_due == 2
 
 
 def test_demo_vpn_rows_match_by_release_and_carry_due_dates():
@@ -77,6 +115,23 @@ def test_kev_overdue_gate_depends_on_the_as_of_day():
     assert "4 finding(s)" in evaluate_gates(late, [parse_gate("kev-overdue")])[0]
 
 
+def test_kev_due_gate_includes_today_and_future_boundary_only():
+    report = run_demo(as_of="2026-11-02")
+    today = evaluate_gates(report, [parse_gate("kev-due:0")])[0]
+    assert "vpn-gateway:CVE-2026-111357" in today
+    assert "CVE-2026-104935" not in today
+    week = evaluate_gates(report, [parse_gate("kev-due:7")])[0]
+    assert "vpn-gateway:CVE-2026-111357" in week
+    assert parse_gate("kev-due:7").label() == "kev-due:7"
+
+
+@pytest.mark.parametrize("value", ["kev-due", "kev-due:-1", "kev-due:1.5", "kev-due:", "kev-due:x", "kev-due:nan"])
+def test_kev_due_gate_rejects_invalid_thresholds(value):
+    with pytest.raises(PatchorderError) as error:
+        parse_gate(value)
+    assert error.value.code == 2
+
+
 def test_due_dates_in_markdown_json_and_csv():
     report = run_demo(as_of="2026-11-03")
     markdown = render_markdown(report)
@@ -85,12 +140,42 @@ def test_due_dates_in_markdown_json_and_csv():
     payload = json.loads(render_json(report))
     assert payload["as_of"] == "2026-11-03"
     row = next(f for f in payload["findings"] if f["asset_id"] == "vpn-gateway" and f["cve_id"] == "CVE-2026-104935")
+    assert row["kev_date"] == "2026-10-13"
     assert row["kev_due_date"] == "2026-10-16"
+    assert row["kev_due"] == "2026-10-16"
+    assert row["kev_days_until_due"] == -18
     assert row["kev_overdue_days"] == 18
     rows = list(csv.DictReader(io.StringIO(render_csv(report))))
     lab = next(r for r in rows if r["asset_id"] == "vpn-gateway-lab")
     assert lab["kev_due_date"] == "2026-11-02"
+    assert lab["kev_due"] == "2026-11-02"
+    assert lab["kev_days_until_due"] == "'-1"
     assert lab["kev_overdue_days"] == "1"
     plain = next(r for r in rows if r["kev"] == "no")
     assert plain["kev_due_date"] == ""
     assert plain["kev_overdue_days"] == ""
+
+
+def test_html_shows_and_escapes_all_kev_date_details():
+    report = run_demo(as_of="2026-11-03")
+    finding = replace(
+        report.findings[0],
+        kev_date="<added>",
+        kev_due_date="<due>",
+        kev_days_until_due=None,
+        kev_overdue_days=None,
+    )
+    output = render_html(replace(report, findings=[finding]))
+    assert "&lt;added&gt;" in output and "&lt;due&gt;" in output
+    assert "days until due: unknown" in output
+    assert "<added>" not in output and "<due>" not in output
+
+
+def test_overdue_findings_sort_first_without_changing_points():
+    report = run_demo(as_of="2026-11-03")
+    base = report.findings[0]
+    future = replace(base, asset_id="z", cve_id="CVE-2099-0002", points=99, kev_days_until_due=1, kev_overdue_days=0)
+    overdue = replace(base, asset_id="a", cve_id="CVE-2099-0001", points=1, kev_days_until_due=-1, kev_overdue_days=1)
+    assert sorted([future, overdue], key=finding_sort_key) == [overdue, future]
+    actions = _top_actions(replace(report, findings=[future, overdue]))
+    assert [finding.asset_id for finding, _ in actions] == ["a", "z"]

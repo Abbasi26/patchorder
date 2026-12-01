@@ -44,6 +44,7 @@ class Finding:
     basis: str
     kev_due_date: str | None = None
     kev_overdue_days: int | None = None
+    kev_days_until_due: int | None = None
 
 
 @dataclass
@@ -110,16 +111,30 @@ def _parse_day(value: str | None) -> date | None:
         return None
 
 
+def days_until_due(due: str | None, as_of: str | None) -> int | None:
+    """Signed days from the as-of day to a KEV due date."""
+    due_day = _parse_day(due)
+    as_of_day = _parse_day(as_of)
+    if due_day is None or as_of_day is None:
+        return None
+    return (due_day - as_of_day).days
+
+
 def overdue_days(due: str | None, as_of: str | None) -> int | None:
     """Days past the KEV dueDate on the as-of day. 0 means due today or not yet due.
 
     None means there is no usable due date, so nothing is claimed.
     """
-    due_day = _parse_day(due)
-    as_of_day = _parse_day(as_of)
-    if due_day is None or as_of_day is None:
+    remaining = days_until_due(due, as_of)
+    if remaining is None:
         return None
-    return max(0, (as_of_day - due_day).days)
+    return max(0, -remaining)
+
+
+def finding_sort_key(finding: Finding) -> tuple:
+    """Order overdue KEV findings first, then by points and stable identifiers."""
+    overdue = finding.kev and finding.kev_days_until_due is not None and finding.kev_days_until_due < 0
+    return (not overdue, -finding.points, finding.cve_id, finding.asset_id)
 
 
 def assemble(
@@ -167,7 +182,7 @@ def assemble(
                 if kev_entry is not None:
                     kev_detail = f" (added {kev_entry.date_added})" if kev_entry.date_added else ""
                     kev_name = kev_entry.name
-                    kev_date = kev_entry.date_added
+                    kev_date = kev_entry.date_added or record.cisa_exploit_add
                     kev_due = kev_entry.due_date or record.cisa_action_due
                     ransomware = kev_entry.ransomware
                 elif record.cisa_exploit_add:
@@ -228,6 +243,7 @@ def assemble(
                         basis=observation.basis,
                         kev_due_date=kev_due,
                         kev_overdue_days=overdue_days(kev_due, as_of),
+                        kev_days_until_due=days_until_due(kev_due, as_of),
                     )
                 )
             elif observation.verdict == "not_decided":
@@ -263,7 +279,7 @@ def assemble(
                     "No loaded CVE names this CPE.",
                 )
             )
-    findings.sort(key=lambda item: (-item.points, item.cve_id, item.asset_id))
+    findings.sort(key=finding_sort_key)
     if previous_ids is None:
         new_ids = None
     else:
