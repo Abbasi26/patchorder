@@ -65,7 +65,7 @@ python -m patchorder demo --llm-preview
 
 ### KEV due dates
 
-Every CISA KEV entry has a `dueDate`. patchorder copies it into each KEV finding and counts the days past it on the run's UTC date (`as_of` in JSON). It reads `cisaActionDue` from the NVD record when no KEV file was loaded. The date shows up in the top actions, the Markdown details, the HTML table, JSON (`kev_due_date`, `kev_overdue_days`), and two new CSV columns at the end. Points do not change. KEV listing already scores 40 points, and a due date set for US federal agencies is not a risk measure for other estates.
+Every KEV entry can carry a `dueDate`. patchorder exposes signed `kev_days_until_due`: positive means time remains, zero means due today, and negative means overdue. JSON and CSV include `kev_due` as an alias of `kev_due_date`; CSV also includes `kev_date`. The date and remaining days appear in the top actions, Markdown details, and HTML table. Points do not change, but overdue KEV findings sort before all other findings. A catalog deadline is a planning signal, not a general risk measure.
 
 The demo has two fictional VPN gateway rows on Ivanti Connect Secure. The CVEs, KEV entries, NVD configurations, and EPSS scores are real recordings:
 
@@ -116,9 +116,10 @@ python -m patchorder scan -i inventory.yaml --fail-on kev --fail-on priority:70
 python -m patchorder scan -i inventory.yaml --state .patchorder/state.json --save-state --fail-on new
 python -m patchorder demo --fail-on kev    # exits 4: nginx 1.25.2 is affected by a KEV-listed CVE
 python -m patchorder demo --fail-on kev-overdue    # exits 4: KEV due dates on nginx and the VPN gateways have passed
+python -m patchorder demo --fail-on kev-due:7 --format csv    # due within seven days, including overdue
 ```
 
-The briefing is printed either way. `--fail-on` is repeatable: `kev` (any finding in the loaded KEV catalog), `kev-overdue` (a KEV finding whose due date is before the run's UTC date), `new` (a CVE that was not in `--state`), `internet` (any finding on an internet-facing row), `priority:N` (any finding at or above N points), or `epss:N` (any finding with an EPSS probability at or above N, for example `epss:0.5`). Exit codes: 0 clean, 1 error, 2 usage, 3 offline cache miss, 4 a gate matched.
+The briefing is printed either way. `--fail-on` is repeatable: `kev` (any finding in the loaded KEV catalog), `kev-overdue` (a KEV finding whose due date is before the run's UTC date), `kev-due:N` (known due date in at most N days, including today and overdue), `new` (a CVE that was not in `--state`), `internet` (any finding on an internet-facing row), `priority:N` (any finding at or above N points), or `epss:N` (any finding with an EPSS probability at or above N, for example `epss:0.5`). Exit codes: 0 clean, 1 error, 2 usage, 3 offline cache miss, 4 a gate matched.
 
 #### GitHub Actions: offline CSV artifact
 
@@ -137,7 +138,7 @@ In GitHub, open **Actions → Offline scan example → Run workflow**. After it 
 python -m patchorder demo --format csv --output findings.csv
 ```
 
-One row per finding, sorted by priority, with KEV, EPSS, CVSS, the fixed-version hint, the CPE, and whether it is new since the last run. Cells that start with `=`, `+`, `-`, or `@` are prefixed with `'` so a spreadsheet does not run them as formulas.
+One row per finding, with overdue KEV findings first and then priority descending, CVE id and asset id. Cells that start with `=`, `+`, `-`, or `@` are prefixed with `'` so a spreadsheet does not run them as formulas. Internally calculated integer fields, including negative `kev_days_until_due`, remain numeric.
 
 `--columns cve_id,priority,owner,fixed_hint` writes only those columns, in that order, for a ticket import that expects a fixed layout. An unknown or repeated name stops the run with exit 2 and lists the valid names. Without `--columns` the file is unchanged.
 

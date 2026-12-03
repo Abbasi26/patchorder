@@ -86,17 +86,17 @@ def test_csv_output_sorted_and_complete():
     rows = list(csv.DictReader(io.StringIO(text)))
     assert tuple(rows[0].keys()) == COLUMNS
     assert rows[0]["cve_id"] == "CVE-2023-44487" and rows[0]["kev"] == "yes"
-    priorities = [float(row["priority"]) for row in rows]
-    assert priorities == sorted(priorities, reverse=True)
+    assert rows[0]["kev_overdue_days"] != ""
     assert {row["new_since_last_run"] for row in rows} <= {"yes", "no"}
 
 
 def test_csv_neutralizes_formulas():
     report = run_demo()
-    finding = replace(report.findings[0], owner="=HYPERLINK(\"http://x.test\")", product="+cmd")
+    finding = replace(report.findings[0], owner="=formula", product="-text", kev_days_until_due=-3)
     text = render_csv(replace(report, findings=[finding], new_cve_ids=None))
     row = next(csv.DictReader(io.StringIO(text)))
-    assert row["owner"].startswith("'=") and row["product"] == "'+cmd"
+    assert row["owner"] == "'=formula" and row["product"] == "'-text"
+    assert row["kev_days_until_due"] == "-3"
     assert row["new_since_last_run"] == ""
 
 

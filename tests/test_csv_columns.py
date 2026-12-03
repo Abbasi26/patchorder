@@ -29,6 +29,13 @@ def test_selected_columns_keep_the_given_order():
     assert rows[1] == [full[0]["cve_id"], full[0]["priority"], full[0]["owner"]]
 
 
+def test_kev_alias_columns_can_be_selected_together():
+    columns = parse_columns("kev_date,kev_due,kev_due_date,kev_days_until_due")
+    rows = _rows(render_csv(run_demo(as_of="2026-11-03"), columns))
+    assert rows[0] == list(columns)
+    assert any(row[1] == row[2] and row[3].startswith("-") for row in rows[1:])
+
+
 def test_unknown_and_duplicate_columns_are_usage_errors():
     with pytest.raises(PatchorderError) as unknown:
         parse_columns("cve_id,score")
