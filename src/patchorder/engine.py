@@ -11,7 +11,7 @@ from patchorder.inventory import load_inventory
 from patchorder.lockfile import load_lock, load_state
 from patchorder.models import Inventory, Resolution
 from patchorder.records import dedupe_records, from_nvd_cve, parse_epss, parse_kev
-from patchorder.report import Report, assemble
+from patchorder.report import Report, assemble, normalize_as_of
 from patchorder.resolver import resolve_asset
 from patchorder.sources import CSAF_PROVIDER, LiveFetcher
 
@@ -35,6 +35,8 @@ def _load_nvd_dir(path: Path) -> list:
 
 
 def run_demo(as_of: str | None = None) -> Report:
+    generated_at = utc_now()
+    as_of = normalize_as_of(as_of, generated_at)
     root = DEMO_ROOT
     inventory = load_inventory(root / "inventory.yaml")
     lock = load_lock(root / "inventory.lock.yaml")
@@ -57,7 +59,7 @@ def run_demo(as_of: str | None = None) -> Report:
     ]
     return assemble(
         name=inventory.name,
-        generated_at=utc_now(),
+        generated_at=generated_at,
         mode="demo",
         resolutions=resolutions,
         records=records,
@@ -95,10 +97,13 @@ def run_with_records(
     mode: str,
     warnings: list[str],
     sources: list[str],
+    as_of: str | None = None,
 ) -> Report:
+    generated_at = utc_now()
+    as_of = normalize_as_of(as_of, generated_at)
     return assemble(
         name=inventory.name,
-        generated_at=utc_now(),
+        generated_at=generated_at,
         mode=mode,
         resolutions=resolutions,
         records=dedupe_records(records),
@@ -108,6 +113,7 @@ def run_with_records(
         previous_ids=previous_ids,
         warnings=warnings,
         sources=sources,
+        as_of=as_of,
     )
 
 
@@ -120,9 +126,12 @@ def live_scan(
     *,
     pinned_only: bool,
     extra_sources: list[str] | None = None,
+    as_of: str | None = None,
 ) -> Report:
     from patchorder.resolver import AUTO_USE_CONFIDENCE
 
+    if as_of is not None:
+        normalize_as_of(as_of, utc_now())
     adjusted: list[Resolution] = []
     for resolution in resolutions:
         if pinned_only and not resolution.confirmed:
@@ -178,5 +187,5 @@ def live_scan(
         mode="live",
         warnings=warnings,
         sources=sources,
+        as_of=as_of,
     )
-

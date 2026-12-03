@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
+import re
 
 from patchorder.csaf import CsafAdvisory, CsafHit, hits_for
 from patchorder.matching import Observation, evaluate
@@ -44,6 +45,7 @@ class Finding:
     basis: str
     kev_due_date: str | None = None
     kev_overdue_days: int | None = None
+    kev_days_until_due: int | None = None
 
 
 @dataclass
@@ -101,11 +103,14 @@ def _fixed_hint(observation: Observation, csaf_hits: list[CsafHit]) -> str | Non
     if not pieces:
         return None
     return " ".join(pieces)
-def _parse_day(value: str | None) -> date | None:
+def _parse_day(value: str | None, *, timestamp: bool = False) -> date | None:
     if not value:
         return None
+    candidate = value[:10] if timestamp else value
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", candidate):
+        return None
     try:
-        return date.fromisoformat(value[:10])
+        return date.fromisoformat(candidate)
     except ValueError:
         return None
 
@@ -116,10 +121,41 @@ def overdue_days(due: str | None, as_of: str | None) -> int | None:
     None means there is no usable due date, so nothing is claimed.
     """
     due_day = _parse_day(due)
-    as_of_day = _parse_day(as_of)
+    as_of_day = _parse_day(as_of, timestamp=True)
     if due_day is None or as_of_day is None:
         return None
     return max(0, (as_of_day - due_day).days)
+
+
+def days_until_due(due: str | None, as_of: str | None) -> int | None:
+    """Signed days from the as-of day to a usable due date."""
+    due_day = _parse_day(due)
+    as_of_day = _parse_day(as_of, timestamp=True)
+    if due_day is None or as_of_day is None:
+        return None
+    return (due_day - as_of_day).days
+
+
+def normalize_as_of(as_of: str | None, generated_at: str) -> str:
+    """Return an ISO calendar day, rejecting invalid explicit values."""
+    from patchorder.errors import PatchorderError
+
+    value = generated_at[:10] if as_of is None else as_of
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise PatchorderError(f"invalid as_of date: {value!r}; use YYYY-MM-DD", code=2)
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise PatchorderError(f"invalid as_of date: {value!r}; use YYYY-MM-DD", code=2) from exc
+    return value
+
+
+def finding_sort_key(finding: Finding) -> tuple[int, float, str, str]:
+    overdue = finding.kev and (
+        (finding.kev_days_until_due is not None and finding.kev_days_until_due < 0)
+        or bool(finding.kev_overdue_days)
+    )
+    return (0 if overdue else 1, -finding.points, finding.cve_id, finding.asset_id)
 
 
 def assemble(
@@ -137,7 +173,7 @@ def assemble(
     sources: list[str],
     as_of: str | None = None,
 ) -> Report:
-    as_of = (as_of or generated_at)[:10]
+    as_of = normalize_as_of(as_of, generated_at)
     findings: list[Finding] = []
     notes: list[AssetNote] = []
     for resolution in resolutions:
@@ -195,6 +231,7 @@ def assemble(
                     csaf_exact=exact,
                     csaf_detail=csaf_detail,
                 )
+                remaining = days_until_due(kev_due, as_of)
                 findings.append(
                     Finding(
                         asset_id=asset.id,
@@ -227,7 +264,8 @@ def assemble(
                         published=record.published,
                         basis=observation.basis,
                         kev_due_date=kev_due,
-                        kev_overdue_days=overdue_days(kev_due, as_of),
+                        kev_overdue_days=None if remaining is None else max(0, -remaining),
+                        kev_days_until_due=remaining,
                     )
                 )
             elif observation.verdict == "not_decided":
@@ -263,7 +301,7 @@ def assemble(
                     "No loaded CVE names this CPE.",
                 )
             )
-    findings.sort(key=lambda item: (-item.points, item.cve_id, item.asset_id))
+    findings.sort(key=finding_sort_key)
     if previous_ids is None:
         new_ids = None
     else:

@@ -11,3 +11,5 @@ htmlcov/
 uploads/
 agent-tools/
 .tmp/
+test-results/
+playwright-report/

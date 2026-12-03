@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- KEV deadlines now include signed `kev_days_until_due`, the `kev_due` output alias, `kev_date` in CSV, the inclusive `kev-due:N` gate, injectable scan dates, and consistent overdue-first ordering across reports and actions.
 - Inventory rows can set `device_class` to `windows` or `windows-server`. Shared build families such as 26100 then offer only the matching edition. A Windows Server vNext build (29621 or later), as documented for the Intune Insider preview, does not invent a CPE.
 - CI: the setuptools build backend is in the hash-pinned `requirements-ci.txt`, and the project is installed with `--no-build-isolation`, so the build no longer downloads an unhashed setuptools.
 - Dependabot: weekly Python updates (uv ecosystem) for `pyproject.toml`, `requirements-ci.in` and the hash-pinned `requirements-ci.txt`. `requirements-ci.txt` is now compiled from `requirements-ci.in` so Dependabot can recompile it with hashes.
