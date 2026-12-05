@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added deterministic SARIF 2.1.0 output for `demo` and `scan`, including existing KEV deadline fields and gate-compatible output.
 - Removed internal restore notes and the original agent task prompt (`RESTORE_REPORT.md`, `SPEC.md`) from the repository root.
 - KEV deadlines now include signed `kev_days_until_due`, the `kev_due` output alias, `kev_date` in CSV, the inclusive `kev-due:N` gate, injectable scan dates, and consistent overdue-first ordering across reports and actions.
 - Inventory rows can set `device_class` to `windows` or `windows-server`. Shared build families such as 26100 then offer only the matching edition. A Windows Server vNext build (29621 or later), as documented for the Intune Insider preview, does not invent a CPE.
