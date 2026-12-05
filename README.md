@@ -109,6 +109,15 @@ python -m patchorder inventory check inventory.yaml
 
 `inventory check` needs no network. It reports rows a scan cannot decide (a Windows marketing name such as `2022` instead of a build, no CPE candidate, an unpinned guess), duplicate rows, zero counts, and lock pins for ids that no longer exist. `--strict` exits 4 on warnings.
 
+### Compare inventories before and after maintenance
+
+```bash
+python -m patchorder inventory diff before.yaml after.yaml
+python -m patchorder inventory diff before.yaml after.yaml --json --fail-on-change
+```
+
+This offline command reports added, removed and changed inventory rows in stable ID order. Match the same asset group across snapshots using an explicit `id`; generated IDs are rejected because a version change can change the generated ID. A removed row means only that it is absent from the second file, not that any device was decommissioned. The JSON is versioned as `patchorder.inventory-diff/v1`. The output contains your inventory data, so share it only with the intended audience. Exit 4 is opt-in with `--fail-on-change`; a malformed inventory is an error.
+
 ### Gate a pipeline or a scheduled job
 
 ```bash
