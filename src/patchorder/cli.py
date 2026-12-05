@@ -97,7 +97,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _format_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--format", choices=("md", "html", "json", "csv"), default="md")
+    parser.add_argument("--format", choices=("md", "html", "json", "csv", "sarif"), default="md")
     parser.add_argument("--output", type=Path, help="write the briefing to this file")
     parser.add_argument(
         "--columns",
@@ -143,6 +143,10 @@ def _render(report, fmt: str, columns: tuple[str, ...] | None = None) -> str:
         from patchorder.csvout import COLUMNS, render_csv
 
         return render_csv(report, columns or COLUMNS)
+    if fmt == "sarif":
+        from patchorder.sarifout import render_sarif
+
+        return render_sarif(report)
     return render(report, fmt)
 
 

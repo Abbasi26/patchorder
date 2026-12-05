@@ -142,6 +142,14 @@ One row per finding, with overdue KEV findings first and then priority descendin
 
 `--columns cve_id,priority,owner,fixed_hint` writes only those columns, in that order, for a ticket import that expects a fixed layout. An unknown or repeated name stops the run with exit 2 and lists the valid names. Without `--columns` the file is unchanged.
 
+### Findings as SARIF
+
+```bash
+python -m patchorder demo --format sarif --fail-on kev-overdue
+```
+
+SARIF 2.1.0 writes one result per finding, including existing KEV dates and remaining days. The complete document is printed even when a gate exits with code 4. Results omit `locations` because the inventory does not provide source-code locations. Use `--output findings.sarif` to write the document; `--columns` remains CSV-only.
+
 ## Real usage
 
 Copy `examples/inventory.yaml`. Quote versions. YAML will read an unquoted `1.10` as `1.1`.
@@ -290,7 +298,7 @@ python -m pip install -e ".[dev]"
 python -m pytest
 ```
 
-The suite has 103 pytest tests. Pytest blocks sockets. CI runs the same suite on Python 3.11, 3.12, and 3.13, then runs the offline demo with `--fail-on kev` (expected to exit 4) and `inventory check` on the example (`.github/workflows/ci.yml`).
+Pytest blocks sockets. CI runs the suite on Python 3.11, 3.12, and 3.13, then runs the offline demo with `--fail-on kev` (expected to exit 4) and `inventory check` on the example (`.github/workflows/ci.yml`).
 
 ## How to contribute
 
