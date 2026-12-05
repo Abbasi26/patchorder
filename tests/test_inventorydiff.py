@@ -61,3 +61,38 @@ def test_inventory_diff_requires_stable_ids_before_emitting_results(tmp_path, ca
     out = capsys.readouterr()
     assert out.out == ""
     assert "explicit, non-empty id" in out.err
+
+
+def test_exposure_growth_gate_is_per_asset_and_preserves_json_stdout(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [
+        _asset("b-scale-out", count=2, exposure="internet"),
+        _asset("a-newly-exposed", count=2),
+        _asset("legacy-removed", count=100, exposure="internet"),
+    ])
+    after = _write(tmp_path / "after.yaml", [
+        _asset("c-added", count=1, exposure="internet"),
+        _asset("b-scale-out", count=3, exposure="internet"),
+        _asset("a-newly-exposed", count=2, exposure="internet"),
+        _asset("d-empty", count=0, exposure="internet"),
+    ])
+    assert main(["inventory", "diff", before, after, "--json", "--fail-on-exposure-growth"]) == 4
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["summary"] == {"added": 2, "removed": 1, "changed": 2}
+    assert captured.err.splitlines() == [
+        'gate: "a-newly-exposed" internet-facing hosts: 0 -> 2',
+        'gate: "b-scale-out" internet-facing hosts: 2 -> 3',
+        'gate: "c-added" internet-facing hosts: 0 -> 1',
+    ]
+
+
+def test_exposure_growth_gate_ignores_internal_changes_and_exposure_decreases(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [
+        _asset("a", count=3, exposure="internet"), _asset("b", count=5, exposure="internet")
+    ])
+    after = _write(tmp_path / "after.yaml", [
+        _asset("a", count=2, exposure="internet"), _asset("b", count=10), _asset("c", count=5)
+    ])
+    assert main(["inventory", "diff", before, after, "--fail-on-exposure-growth"]) == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert "1 added, 0 removed, 2 changed" in captured.out

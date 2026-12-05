@@ -48,3 +48,16 @@ def describe(report: dict) -> str:
             asset = row["after"] if row["kind"] == "added" else row["before"]
             lines.append(f"  {json.dumps(asset['product'])} {json.dumps(asset['version'])} ({asset['count']} hosts)")
     return "\n".join(lines)
+
+
+def exposure_growth(before: Inventory, after: Inventory) -> list[tuple[str, int, int]]:
+    """Increase by stable asset ID; shrinking a different asset never offsets growth."""
+    before_counts = {asset.id: asset.count for asset in before.assets if asset.exposure == "internet"}
+    increased = []
+    for asset in sorted(after.assets, key=lambda row: row.id):
+        if asset.exposure != "internet":
+            continue
+        old_count = before_counts.get(asset.id, 0)
+        if asset.count > old_count:
+            increased.append((asset.id, old_count, asset.count))
+    return increased

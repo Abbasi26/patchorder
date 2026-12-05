@@ -96,6 +96,10 @@ def _parser() -> argparse.ArgumentParser:
     inv_diff.add_argument("after", type=Path)
     inv_diff.add_argument("--json", action="store_true", help="emit a versioned JSON change report")
     inv_diff.add_argument("--fail-on-change", action="store_true", help="exit 4 when any asset differs")
+    inv_diff.add_argument(
+        "--fail-on-exposure-growth", action="store_true",
+        help="exit 4 when any asset has more internet-facing hosts",
+    )
     inv_diff.set_defaults(func=cmd_inventory_diff)
 
     sources = sub.add_parser("sources", help="list the public endpoints (no request)")
@@ -412,13 +416,19 @@ def cmd_inventory_from_csv(args: argparse.Namespace) -> int:
 
 
 def cmd_inventory_diff(args: argparse.Namespace) -> int:
-    from patchorder.inventorydiff import compare, describe
+    from patchorder.inventorydiff import compare, describe, exposure_growth
 
     before = load_inventory(args.before, require_explicit_ids=True)
     after = load_inventory(args.after, require_explicit_ids=True)
     report = compare(before, after)
     print(json.dumps(report, indent=2) if args.json else describe(report))
-    return 4 if args.fail_on_change and report["changes"] else 0
+    growth = exposure_growth(before, after) if args.fail_on_exposure_growth else []
+    for asset_id, old_count, new_count in growth:
+        print(
+            f"gate: {json.dumps(asset_id)} internet-facing hosts: {old_count} -> {new_count}",
+            file=sys.stderr,
+        )
+    return 4 if growth or (args.fail_on_change and report["changes"]) else 0
 
 
 def cmd_sources(_args: argparse.Namespace) -> int:
