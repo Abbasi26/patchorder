@@ -75,7 +75,7 @@ def _parser() -> argparse.ArgumentParser:
     scan.add_argument("--llm-preview", action="store_true", help="print the LLM body and do not send it")
     scan.set_defaults(func=cmd_scan)
 
-    inventory = sub.add_parser("inventory", help="check an inventory or import one from CSV (no network)")
+    inventory = sub.add_parser("inventory", help="check, compare or import inventories (no network)")
     inv_sub = inventory.add_subparsers(dest="inventory_command", required=True)
     inv_check = inv_sub.add_parser("check", help="lint an inventory and show rows a scan cannot decide")
     inv_check.add_argument("inventory", type=Path)
@@ -90,6 +90,17 @@ def _parser() -> argparse.ArgumentParser:
     inv_csv.add_argument("--exposure", choices=("internet", "internal"), default="internal", help="exposure for rows without one")
     inv_csv.add_argument("--output", type=Path, help="write the YAML to this file")
     inv_csv.set_defaults(func=cmd_inventory_from_csv)
+
+    inv_diff = inv_sub.add_parser("diff", help="compare two local inventory snapshots by explicit asset id")
+    inv_diff.add_argument("before", type=Path)
+    inv_diff.add_argument("after", type=Path)
+    inv_diff.add_argument("--json", action="store_true", help="emit a versioned JSON change report")
+    inv_diff.add_argument("--fail-on-change", action="store_true", help="exit 4 when any asset differs")
+    inv_diff.add_argument(
+        "--fail-on-exposure-growth", action="store_true",
+        help="exit 4 when any asset has more internet-facing hosts",
+    )
+    inv_diff.set_defaults(func=cmd_inventory_diff)
 
     sources = sub.add_parser("sources", help="list the public endpoints (no request)")
     sources.set_defaults(func=cmd_sources)
@@ -402,6 +413,22 @@ def cmd_inventory_from_csv(args: argparse.Namespace) -> int:
     yaml_text = csv_to_inventory(text, args.name or args.csv.stem, args.owner, args.exposure)
     _emit(yaml_text, args.output)
     return 0
+
+
+def cmd_inventory_diff(args: argparse.Namespace) -> int:
+    from patchorder.inventorydiff import compare, describe, exposure_growth
+
+    before = load_inventory(args.before, require_explicit_ids=True)
+    after = load_inventory(args.after, require_explicit_ids=True)
+    report = compare(before, after)
+    print(json.dumps(report, indent=2) if args.json else describe(report))
+    growth = exposure_growth(before, after) if args.fail_on_exposure_growth else []
+    for asset_id, old_count, new_count in growth:
+        print(
+            f"gate: {json.dumps(asset_id)} internet-facing hosts: {old_count} -> {new_count}",
+            file=sys.stderr,
+        )
+    return 4 if growth or (args.fail_on_change and report["changes"]) else 0
 
 
 def cmd_sources(_args: argparse.Namespace) -> int:

@@ -68,7 +68,7 @@ def _parse_device_class(value: object, where: str) -> str:
     return parsed
 
 
-def load_inventory(path: Path) -> Inventory:
+def load_inventory(path: Path, *, require_explicit_ids: bool = False) -> Inventory:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except OSError as exc:
@@ -115,6 +115,8 @@ def load_inventory(path: Path) -> Inventory:
             raise PatchorderError(f"{where} exposure must be internet or internal")
         device_class = _parse_device_class(raw.get("device_class"), where)
         asset_id = raw.get("id")
+        if require_explicit_ids and (not isinstance(asset_id, str) or not asset_id.strip()):
+            raise PatchorderError(f"{where} must have an explicit, non-empty id for inventory diff")
         if asset_id is None or asset_id == "":
             asset_id = _slug(vendor, product, version, used)
         elif not isinstance(asset_id, str):
