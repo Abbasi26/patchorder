@@ -7,3 +7,10 @@
 - `kev-due:N` schließt heute fällige und bereits überfällige Funde ein.
 - Überfällige KEV-Funde stehen in Berichten und Aktionsgruppen vor allen übrigen Funden.
 - Explizite Stichtage werden vor Datenzugriffen strikt als `YYYY-MM-DD` validiert.
+
+## 2026-12-05 – SARIF-Ausgabe
+
+- SARIF enthält vorhandene Funde und KEV-Fristwerte, berechnet aber keine Daten neu.
+- Fehlende Stichtage bleiben `null`; Offline-Code 3 hat Vorrang vor Gates.
+- Regeln enthalten nur die CVE-ID, Ergebnisse keine erfundenen Fundorte.
+- `--columns` bleibt CSV vorbehalten und wird für SARIF vor Datenzugriffen abgelehnt.
