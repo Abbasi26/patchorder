@@ -93,6 +93,19 @@ def _md_finding(finding: Finding, as_of: str | None = None) -> str:
     return "\n".join(lines)
 
 
+def _coverage_notice(report: Report) -> str | None:
+    unresolved = len({note.asset_id for note in report.notes if note.kind == "unresolved"})
+    undecided = len({note.asset_id for note in report.notes if note.kind == "not_decided"})
+    warnings = len(report.warnings)
+    if not (unresolved or undecided or warnings):
+        return None
+    return (
+        f"Coverage may be incomplete: {unresolved} unresolved (not checked), "
+        f"{undecided} with undecided versions, run warnings: {warnings}. "
+        "Treat results as partial, not as evidence that the whole inventory is unaffected."
+    )
+
+
 def render_markdown(report: Report) -> str:
     mode = "demo, no network" if report.mode == "demo" else report.mode
     lines = [
@@ -102,9 +115,11 @@ def render_markdown(report: Report) -> str:
         "",
         "This run is read-only. Nothing was changed on the systems in the inventory.",
         "",
-        "## Top actions",
-        "",
     ]
+    coverage = _coverage_notice(report)
+    if coverage:
+        lines.extend([f"**{coverage}**", ""])
+    lines.extend(["## Top actions", ""])
     actions = _top_actions(report)
     if not actions:
         lines.append("No affected versions in the records loaded for this run.")
@@ -208,6 +223,8 @@ def render_html(report: Report) -> str:
         return html.escape(str(value), quote=True)
 
     actions = _top_actions(report)
+    coverage = _coverage_notice(report)
+    coverage_html = f"<p><strong>{esc(coverage)}</strong></p>" if coverage else ""
     action_html = ""
     if not actions:
         action_html = "<p>No affected versions in the records loaded for this run.</p>"
@@ -281,6 +298,7 @@ a {{ color: #1f4e3d; }}
 <h1>patchorder briefing</h1>
 <p class="meta">{esc(report.name)}. Generated {esc(report.generated_at)}. Mode: {esc(mode)}.</p>
 <p>This run is read-only. Nothing was changed on the systems in the inventory.</p>
+{coverage_html}
 <h2>Top actions</h2>
 {action_html}
 <h2>New since last run</h2>

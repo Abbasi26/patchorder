@@ -238,3 +238,27 @@ def test_llm_description_cap_includes_truncation_marker(length):
     assert texts == [(finding.cve_id, expected)]
     assert len(texts[0][1]) <= 1200
     assert finding.description == description
+
+
+@pytest.mark.parametrize("output_format", ["md", "html"])
+def test_demo_surfaces_incomplete_coverage_before_actions(output_format, capsys):
+    assert main(["demo", "--format", output_format]) == 0
+    out = capsys.readouterr().out
+    notice = "Coverage may be incomplete:"
+    assert "unresolved (not checked)" in out
+    assert "with undecided versions" in out
+    assert out.index(notice) < out.index("Top actions")
+    assert "not as evidence that the whole inventory is unaffected" in out
+
+
+def test_coverage_notice_distinguishes_complete_reports_and_deduplicates_entries():
+    from patchorder.briefing import render_html, render_markdown
+
+    report = run_demo()
+    for renderer in (render_markdown, render_html):
+        assert "Coverage may be incomplete" not in renderer(replace(report, notes=[], warnings=[]))
+        undecided = next(note for note in report.notes if note.kind == "not_decided")
+        partial = replace(report, findings=[], notes=[undecided, undecided], warnings=["Example source warning"])
+        output = renderer(partial)
+        assert "0 unresolved (not checked), 1 with undecided versions, run warnings: 1" in output
+        assert output.index("Coverage may be incomplete") < output.index("No affected versions")
