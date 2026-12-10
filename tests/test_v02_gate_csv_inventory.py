@@ -257,3 +257,34 @@ def test_csv_import_id_column_aliases(tmp_path):
     assert main(["inventory", "from-csv", str(src), "--output", str(tmp_path / "inv.yaml")]) == 0
     inv = load_inventory(tmp_path / "inv.yaml")
     assert inv.assets[0].id == "edge-group"
+
+
+@pytest.mark.parametrize(
+    ("header", "row", "field"),
+    [
+        ("product,version,version", "Synthetic Widget,1.10,1.20", "version"),
+        ("version,Software,Product", "1.10,Synthetic Widget,Other Widget", "product"),
+        ("product;version;Owner;Team", "Synthetic Widget;1.10;desk;lab", "owner"),
+        ("product\tversion\tID\tAsset ID", "Synthetic Widget\t1.10\ta\tb", "id"),
+    ],
+)
+def test_cli_from_csv_refuses_ambiguous_mapped_columns(tmp_path, capsys, header, row, field):
+    src = tmp_path / "ambiguous.csv"
+    src.write_text(f"{header}\n{row}\n", encoding="utf-8-sig")
+    out = tmp_path / "inventory.yaml"
+    original = b"# existing reviewed inventory\n"
+    out.write_bytes(original)
+
+    assert main(["inventory", "from-csv", str(src), "--output", str(out)]) == 1
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert f"both map to `{field}`; keep only one" in result.err
+    assert out.read_bytes() == original
+
+
+def test_csv_import_still_ignores_duplicate_unrecognized_headers():
+    text = "Software,Version,Extra,Extra\nSynthetic Widget,1.10,a,b\n"
+    data = yaml.safe_load(csv_to_inventory(text, "Imported"))
+    assert data["assets"][0]["product"] == "Synthetic Widget"
+    assert data["assets"][0]["version"] == "1.10"
+    assert "extra" not in data["assets"][0]

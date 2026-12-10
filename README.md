@@ -105,7 +105,7 @@ python -m patchorder inventory from-csv hosts.csv --name "My estate" --output in
 python -m patchorder inventory check inventory.yaml
 ```
 
-`from-csv` reads comma, semicolon, or tab separated files and understands common headers (`Software`, `Version`, `Hosts`, `Team`, `Exposed`, `Publisher`). Every version is written quoted, so `1.10` stays `1.10`. Nothing is written without `--output`.
+`from-csv` reads comma, semicolon, or tab separated files and understands common headers (`Software`, `Version`, `Hosts`, `Team`, `Exposed`, `Publisher`). If two headers map to the same field (for example `Owner` and `Team`), keep only one before importing. Every version is written quoted, so `1.10` stays `1.10`. Nothing is written without `--output`.
 
 `inventory check` needs no network. It reports rows a scan cannot decide (a Windows marketing name such as `2022` instead of a build, no CPE candidate, an unpinned guess), duplicate rows, zero counts, and lock pins for ids that no longer exist. `--strict` exits 4 on warnings.
 
