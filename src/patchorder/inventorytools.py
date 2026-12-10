@@ -88,9 +88,20 @@ def csv_to_inventory(text: str, name: str, default_owner: str = "unassigned", de
     reader = csv.DictReader(io.StringIO(text), dialect=dialect)
     if not reader.fieldnames:
         raise PatchorderError("CSV has no header row")
-    headers = {raw: _normalize_header(raw) for raw in reader.fieldnames}
+    headers: dict[str, str] = {}
+    mapped_positions: dict[str, int] = {}
+    for position, raw in enumerate(reader.fieldnames, start=1):
+        field = _normalize_header(raw)
+        headers[raw] = field
+        if field not in FIELDS:
+            continue
+        if field in mapped_positions:
+            raise PatchorderError(
+                f"CSV columns {mapped_positions[field]} and {position} both map to `{field}`; keep only one"
+            )
+        mapped_positions[field] = position
     for required in ("product", "version"):
-        if required not in headers.values():
+        if required not in mapped_positions:
             raise PatchorderError(f"CSV needs a `{required}` column (found: {', '.join(reader.fieldnames)})")
     assets = []
     for line, row in enumerate(reader, start=2):
