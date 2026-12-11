@@ -288,3 +288,40 @@ def test_csv_import_still_ignores_duplicate_unrecognized_headers():
     assert data["assets"][0]["product"] == "Synthetic Widget"
     assert data["assets"][0]["version"] == "1.10"
     assert "extra" not in data["assets"][0]
+
+
+@pytest.mark.parametrize("alias", ["same", "relative", "symlink", "hardlink"])
+def test_cli_from_csv_preserves_source_when_output_is_an_alias(tmp_path, capsys, monkeypatch, alias):
+    src = tmp_path / "source.csv"
+    original = b"product,version\r\nSynthetic Widget,1.10\r\n"
+    src.write_bytes(original)
+    target = src
+    if alias == "relative":
+        monkeypatch.chdir(tmp_path)
+        target = Path("source.csv")
+    elif alias in {"symlink", "hardlink"}:
+        target = tmp_path / "output.yaml"
+        if alias == "symlink":
+            target.symlink_to(src)
+        else:
+            target.hardlink_to(src)
+
+    assert main(["inventory", "from-csv", str(src), "--output", str(target)]) == 1
+    result = capsys.readouterr()
+    assert result.out == ""
+    assert "refusing to overwrite the input CSV" in result.err
+    assert src.read_bytes() == original
+    assert target.read_bytes() == original
+
+
+def test_cli_from_csv_can_refresh_a_separate_output(tmp_path, capsys):
+    src = tmp_path / "source.csv"
+    original = b"product,version\r\nSynthetic Widget,1.10\r\n"
+    src.write_bytes(original)
+    target = tmp_path / "output.yaml"
+    target.write_text("# previous output\n", encoding="utf-8")
+
+    assert main(["inventory", "from-csv", str(src), "--output", str(target)]) == 0
+    assert src.read_bytes() == original
+    assert load_inventory(target).assets[0].product == "Synthetic Widget"
+    assert capsys.readouterr().out == ""
