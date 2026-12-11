@@ -414,6 +414,15 @@ def cmd_inventory_from_csv(args: argparse.Namespace) -> int:
         text = args.csv.read_text(encoding="utf-8-sig")
     except OSError as exc:
         raise PatchorderError(f"cannot read {args.csv}: {exc}") from exc
+    if args.output is not None:
+        try:
+            same_file = args.csv.samefile(args.output)
+        except FileNotFoundError:
+            same_file = False
+        except OSError as exc:
+            raise PatchorderError(f"cannot check output file {args.output}: {exc}") from exc
+        if same_file:
+            raise PatchorderError("refusing to overwrite the input CSV; choose a different --output file")
     yaml_text = csv_to_inventory(text, args.name or args.csv.stem, args.owner, args.exposure)
     _emit(yaml_text, args.output)
     return 0
