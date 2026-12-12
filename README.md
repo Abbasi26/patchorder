@@ -285,6 +285,8 @@ Writes happen only when you ask:
 | `--save-state` | the CVE ids in this run, so the next run can say what is new |
 | cache files | HTTP responses under `--cache-dir` (default `.patchorder/cache`) during a live run |
 
+Use different files for `--output` and `--save-state`; the scan refuses before it writes either one if they refer to the same file. You can still update the previous state in place by setting `--state` and `--save-state` to the same path.
+
 `demo` writes nothing unless you pass `--output`.
 
 ## How this differs from existing tools

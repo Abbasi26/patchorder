@@ -284,6 +284,18 @@ def _needs_a_choice(resolutions, chosen) -> bool:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
+    if args.output is not None and args.save_state is not None:
+        try:
+            same_destination = args.output.resolve() == args.save_state.resolve()
+            if not same_destination:
+                try:
+                    same_destination = args.output.samefile(args.save_state)
+                except FileNotFoundError:
+                    pass
+        except (OSError, RuntimeError) as exc:
+            raise PatchorderError(f"cannot compare --output and --save-state paths: {exc}", code=2) from exc
+        if same_destination:
+            raise PatchorderError("--output and --save-state must use different files", code=2)
     if args.llm and args.llm_preview:
         print("--llm-preview is set, so the endpoint is not called.", file=sys.stderr)
         args.llm = False
