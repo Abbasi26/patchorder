@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
 from pathlib import Path
+
+from patchorder.atomic import write_text
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from patchorder.errors import PatchorderError
@@ -31,9 +34,13 @@ class Cache:
             return None
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise PatchorderError(f"cache entry is unreadable ({path.name}). Delete {self.root} or pass --refresh.") from exc
-        fetched = float(payload.get("fetched_at") or 0)
+        if not isinstance(payload, dict):
+            return None
+        fetched = payload.get("fetched_at")
+        if type(fetched) not in (int, float) or not 0 <= fetched < math.inf:
+            return None
         current = time.time() if now is None else now
         if ttl_seconds >= 0 and current - fetched > ttl_seconds:
             return None
@@ -53,4 +60,4 @@ class Cache:
             "body": body,
         }
         path = self._path(url)
-        path.write_text(json.dumps(payload), encoding="utf-8")
+        write_text(path, json.dumps(payload))
