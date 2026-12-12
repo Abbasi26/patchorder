@@ -1,0 +1,62 @@
+"""Guard the CLI briefing and state outputs against targeting the same file."""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from patchorder.cli import main
+
+
+@pytest.mark.parametrize("alias", ["same", "relative", "symlink", "hardlink"])
+def test_scan_refuses_shared_report_and_state_destination(tmp_path, monkeypatch, capsys, alias):
+    monkeypatch.chdir(tmp_path)
+    output = tmp_path / "briefing.json"
+    if alias == "relative":
+        state = "briefing.json"
+    elif alias == "same":
+        state = output
+    else:
+        output.write_bytes(b"keep existing briefing")
+        state = tmp_path / "state.json"
+        try:
+            if alias == "symlink":
+                state.symlink_to(output)
+            else:
+                os.link(output, state)
+        except (NotImplementedError, OSError) as exc:
+            pytest.skip(f"{alias} not available: {exc}")
+
+    assert main([
+        "scan", "-i", "not-read.yaml", "--offline",
+        "--output", str(output), "--save-state", str(state),
+    ]) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "--output and --save-state must use different files" in captured.err
+    if alias in {"symlink", "hardlink"}:
+        assert output.read_bytes() == b"keep existing briefing"
+        assert state.read_bytes() == b"keep existing briefing"
+    else:
+        assert not output.exists()
+
+
+def test_scan_allows_reusing_previous_state_path_with_separate_briefing(tmp_path):
+    fixture = Path(__file__).resolve().parents[1] / "examples" / "offline-scan"
+    state = tmp_path / "state.json"
+    state.write_text('{"cve_ids": []}', encoding="utf-8")
+    output = tmp_path / "briefing.csv"
+
+    assert main([
+        "scan", "-i", str(fixture / "inventory.yaml"),
+        "-l", str(fixture / "inventory.lock.yaml"), "--offline", "--no-discover-cpes",
+        "--pinned-only", "--cache-dir", str(fixture / "cache"), "--format", "csv",
+        "--output", str(output), "--state", str(state), "--save-state", str(state),
+    ]) == 0
+
+    updated = json.loads(state.read_text(encoding="utf-8"))
+    assert updated["schema"] == "patchorder.state/v1"
+    assert updated["cve_ids"]
+    assert updated["cve_ids"][0] in output.read_text(encoding="utf-8")
