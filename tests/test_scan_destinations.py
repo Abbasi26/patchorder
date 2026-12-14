@@ -1,4 +1,4 @@
-"""Guard the CLI briefing and state outputs against targeting the same file."""
+"""Guard scan inputs and outputs against accidental path collisions."""
 
 import json
 import os
@@ -60,3 +60,48 @@ def test_scan_allows_reusing_previous_state_path_with_separate_briefing(tmp_path
     assert updated["schema"] == "patchorder.state/v1"
     assert updated["cve_ids"]
     assert updated["cve_ids"][0] in output.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("target", "flag", "input_flag", "alias"),
+    [
+        ("inventory.yaml", "--output", "--inventory", "relative"),
+        ("inventory.yaml", "--save-state", "--inventory", "hardlink"),
+        ("inventory.lock.yaml", "--output", "--lock", "symlink"),
+        ("inventory.lock.yaml", "--save-state", "--lock", "implicit"),
+        ("previous.json", "--output", "--state", "relative"),
+    ],
+)
+def test_scan_refuses_overwriting_a_read_only_input(
+    tmp_path, monkeypatch, capsys, target, flag, input_flag, alias,
+):
+    fixture = Path(__file__).resolve().parents[1] / "examples" / "offline-scan"
+    monkeypatch.chdir(tmp_path)
+    for name in ("inventory.yaml", "inventory.lock.yaml"):
+        (tmp_path / name).write_bytes((fixture / name).read_bytes())
+    (tmp_path / "previous.json").write_text('{"cve_ids": []}', encoding="utf-8")
+    original = tmp_path / target
+    destination = target if alias in {"relative", "implicit"} else "alias.out"
+    if alias in {"symlink", "hardlink"}:
+        try:
+            if alias == "symlink":
+                (tmp_path / destination).symlink_to(original)
+            else:
+                os.link(original, tmp_path / destination)
+        except (NotImplementedError, OSError) as exc:
+            pytest.skip(f"{alias} not available: {exc}")
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+
+    argv = [
+        "scan", "-i", str(tmp_path / "inventory.yaml"), "--offline", "--no-discover-cpes",
+        "--pinned-only", "--cache-dir", str(fixture / "cache"),
+        "--state", str(tmp_path / "previous.json"), flag, destination,
+    ]
+    if alias != "implicit":
+        argv += ["--lock", str(tmp_path / "inventory.lock.yaml")]
+    assert main(argv) == 2
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"{flag} and {input_flag} must use different files" in captured.err
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
