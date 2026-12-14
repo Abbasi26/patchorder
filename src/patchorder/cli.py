@@ -283,19 +283,35 @@ def _needs_a_choice(resolutions, chosen) -> bool:
     return False
 
 
+def _different_scan_paths(first: Path, first_flag: str, second: Path, second_flag: str) -> None:
+    try:
+        same = first.resolve() == second.resolve()
+        if not same:
+            try:
+                same = first.samefile(second)
+            except FileNotFoundError:
+                pass
+    except (OSError, RuntimeError) as exc:
+        raise PatchorderError(f"cannot compare {first_flag} and {second_flag} paths: {exc}", code=2) from exc
+    if same:
+        raise PatchorderError(f"{first_flag} and {second_flag} must use different files", code=2)
+
+
 def cmd_scan(args: argparse.Namespace) -> int:
+    lock_path = args.lock
+    if lock_path is None:
+        sibling = default_lock_path(args.inventory)
+        lock_path = sibling if sibling.exists() else None
     if args.output is not None and args.save_state is not None:
-        try:
-            same_destination = args.output.resolve() == args.save_state.resolve()
-            if not same_destination:
-                try:
-                    same_destination = args.output.samefile(args.save_state)
-                except FileNotFoundError:
-                    pass
-        except (OSError, RuntimeError) as exc:
-            raise PatchorderError(f"cannot compare --output and --save-state paths: {exc}", code=2) from exc
-        if same_destination:
-            raise PatchorderError("--output and --save-state must use different files", code=2)
+        _different_scan_paths(args.output, "--output", args.save_state, "--save-state")
+    for destination, flag in ((args.output, "--output"), (args.save_state, "--save-state")):
+        if destination is None:
+            continue
+        _different_scan_paths(destination, flag, args.inventory, "--inventory")
+        if lock_path is not None:
+            _different_scan_paths(destination, flag, lock_path, "--lock")
+    if args.output is not None and args.state is not None:
+        _different_scan_paths(args.output, "--output", args.state, "--state")
     if args.llm and args.llm_preview:
         print("--llm-preview is set, so the endpoint is not called.", file=sys.stderr)
         args.llm = False
@@ -304,10 +320,6 @@ def cmd_scan(args: argparse.Namespace) -> int:
     if any(g.kind == "new" for g in gates) and not args.state:
         raise PatchorderError("--fail-on new needs --state with a previous run's state file", code=2)
     inventory = load_inventory(args.inventory)
-    lock_path = args.lock
-    if lock_path is None:
-        sibling = default_lock_path(args.inventory)
-        lock_path = sibling if sibling.exists() else None
     lock = load_lock(lock_path)
     previous = load_state(args.state) if args.state else None
     dictionary: dict[str, list[dict]] = {}
