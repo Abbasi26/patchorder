@@ -262,3 +262,21 @@ def test_coverage_notice_distinguishes_complete_reports_and_deduplicates_entries
         output = renderer(partial)
         assert "0 unresolved (not checked), 1 with undecided versions, run warnings: 1" in output
         assert output.index("Coverage may be incomplete") < output.index("No affected versions")
+
+@pytest.mark.parametrize("alias", ["same", "symlink", "hardlink"])
+def test_resolve_refuses_to_replace_inventory_with_lock(tmp_path, capsys, alias):
+    inventory = tmp_path / "inventory.yaml"
+    original = (ROOT / "examples" / "inventory.yaml").read_text(encoding="utf-8")
+    original = "\n".join(line for line in original.splitlines() if not line.startswith("schema:")) + "\n"
+    inventory.write_text(original, encoding="utf-8")
+    lock = inventory if alias == "same" else tmp_path / "lock.yaml"
+    if alias == "symlink":
+        lock.symlink_to(inventory)
+    if alias == "hardlink":
+        lock.hardlink_to(inventory)
+    assert main([
+        "resolve", "-i", str(inventory), "-o", str(lock), "--offline",
+        "--non-interactive", "--write", "--accept", "edge-proxy=cpe:2.3:a:f5:nginx",
+    ]) == 2
+    assert "--inventory and --lock must use different files" in capsys.readouterr().err
+    assert inventory.read_text(encoding="utf-8") == original

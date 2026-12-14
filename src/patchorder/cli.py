@@ -213,6 +213,8 @@ def _parse_accept(items: list[str]) -> dict[str, LockEntry]:
 def cmd_resolve(args: argparse.Namespace) -> int:
     inventory = load_inventory(args.inventory)
     lock_path = args.lock or default_lock_path(args.inventory)
+    if args.write:
+        _require_distinct_paths(args.inventory, "--inventory", lock_path, "--lock")
     existing = load_lock(lock_path if lock_path.exists() else None)
     accepted = _parse_accept(args.accept)
     dictionary: dict[str, list[dict]] = {}
@@ -283,7 +285,7 @@ def _needs_a_choice(resolutions, chosen) -> bool:
     return False
 
 
-def _different_scan_paths(first: Path, first_flag: str, second: Path, second_flag: str) -> None:
+def _require_distinct_paths(first: Path, first_flag: str, second: Path, second_flag: str) -> None:
     try:
         same = first.resolve() == second.resolve()
         if not same:
@@ -303,15 +305,15 @@ def cmd_scan(args: argparse.Namespace) -> int:
         sibling = default_lock_path(args.inventory)
         lock_path = sibling if sibling.exists() else None
     if args.output is not None and args.save_state is not None:
-        _different_scan_paths(args.output, "--output", args.save_state, "--save-state")
+        _require_distinct_paths(args.output, "--output", args.save_state, "--save-state")
     for destination, flag in ((args.output, "--output"), (args.save_state, "--save-state")):
         if destination is None:
             continue
-        _different_scan_paths(destination, flag, args.inventory, "--inventory")
+        _require_distinct_paths(destination, flag, args.inventory, "--inventory")
         if lock_path is not None:
-            _different_scan_paths(destination, flag, lock_path, "--lock")
+            _require_distinct_paths(destination, flag, lock_path, "--lock")
     if args.output is not None and args.state is not None:
-        _different_scan_paths(args.output, "--output", args.state, "--state")
+        _require_distinct_paths(args.output, "--output", args.state, "--state")
     if args.llm and args.llm_preview:
         print("--llm-preview is set, so the endpoint is not called.", file=sys.stderr)
         args.llm = False
