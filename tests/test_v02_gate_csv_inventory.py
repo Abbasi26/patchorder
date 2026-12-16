@@ -325,3 +325,26 @@ def test_cli_from_csv_can_refresh_a_separate_output(tmp_path, capsys):
     assert src.read_bytes() == original
     assert load_inventory(target).assets[0].product == "Synthetic Widget"
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        (b"product,version\nExample,1.0,unexpected\n", "CSV line 2: more values than headers"),
+        (b"product,version\nExample\xff,1.0\n", "save the CSV as UTF-8"),
+    ],
+)
+def test_cli_from_csv_rejects_bad_input_without_replacing_output(tmp_path, capsys, payload, message):
+    src = tmp_path / "input.csv"
+    src.write_bytes(payload)
+    out = tmp_path / "inventory.yaml"
+    out.write_bytes(b"existing inventory")
+    assert main(["inventory", "from-csv", str(src), "--output", str(out)]) == 1
+    assert message in capsys.readouterr().err
+    assert out.read_bytes() == b"existing inventory"
+
+
+def test_csv_import_keeps_named_extras_and_blank_trailing_cells():
+    data = yaml.safe_load(csv_to_inventory("product,version,comment\nExample,1.0,ignore this,\n", "Sample"))
+    assert data["assets"][0]["product"] == "Example"
+    assert data["assets"][0]["version"] == "1.0"

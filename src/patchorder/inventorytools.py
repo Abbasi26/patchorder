@@ -104,7 +104,10 @@ def csv_to_inventory(text: str, name: str, default_owner: str = "unassigned", de
         if required not in mapped_positions:
             raise PatchorderError(f"CSV needs a `{required}` column (found: {', '.join(reader.fieldnames)})")
     assets = []
-    for line, row in enumerate(reader, start=2):
+    for row in reader:
+        line = reader.line_num
+        if any(value.strip() for value in row.get(None, ())):
+            raise PatchorderError(f"CSV line {line}: more values than headers; check delimiter and quoting")
         item = {headers[k]: (v or "").strip() for k, v in row.items() if k is not None and headers.get(k) in FIELDS}
         if not any(item.values()):
             continue
