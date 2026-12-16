@@ -438,6 +438,8 @@ def cmd_inventory_from_csv(args: argparse.Namespace) -> int:
 
     try:
         text = args.csv.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise PatchorderError(f"cannot read {args.csv}: save the CSV as UTF-8 and retry") from exc
     except OSError as exc:
         raise PatchorderError(f"cannot read {args.csv}: {exc}") from exc
     if args.output is not None:
