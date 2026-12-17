@@ -96,3 +96,22 @@ def test_exposure_growth_gate_ignores_internal_changes_and_exposure_decreases(tm
     captured = capsys.readouterr()
     assert captured.err == ""
     assert "1 added, 0 removed, 2 changed" in captured.out
+
+
+def test_invalid_utf8_inventory_is_reported_without_diff(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [_asset("a")])
+    after = tmp_path / "after.yaml"
+    after.write_bytes(b"assets: \xff")
+    assert main(["inventory", "diff", before, str(after), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "cannot read inventory" in captured.err
+    assert "Traceback" not in captured.err
+
+
+def test_inventory_check_rejects_whitespace_only_explicit_id(tmp_path, capsys):
+    inventory = _write(tmp_path / "inventory.yaml", [_asset("   ")])
+    assert main(["inventory", "check", inventory]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "id must not be blank" in captured.err

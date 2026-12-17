@@ -71,7 +71,7 @@ def _parse_device_class(value: object, where: str) -> str:
 def load_inventory(path: Path, *, require_explicit_ids: bool = False) -> Inventory:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except OSError as exc:
+    except (OSError, UnicodeError) as exc:
         raise PatchorderError(f"cannot read inventory {path}: {exc}") from exc
     except yaml.YAMLError as exc:
         raise PatchorderError(f"{path} is not valid YAML: {exc}") from exc
@@ -123,6 +123,8 @@ def load_inventory(path: Path, *, require_explicit_ids: bool = False) -> Invento
             raise PatchorderError(f"{where} id must be a string")
         else:
             asset_id = asset_id.strip()
+            if not asset_id:
+                raise PatchorderError(f"{where} id must not be blank; omit it to generate an id")
             if asset_id in used:
                 raise PatchorderError(f"{where} duplicates id {asset_id}")
             used.add(asset_id)
