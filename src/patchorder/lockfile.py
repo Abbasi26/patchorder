@@ -25,6 +25,8 @@ def load_lock(path: Path | None) -> dict[str, LockEntry]:
         return {}
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except UnicodeDecodeError as exc:
+        raise PatchorderError(f"{path} is not valid UTF-8: {exc}") from exc
     except OSError as exc:
         raise PatchorderError(f"cannot read lock file {path}: {exc}") from exc
     except yaml.YAMLError as exc:
@@ -36,7 +38,7 @@ def load_lock(path: Path | None) -> dict[str, LockEntry]:
     schema = data.get("schema")
     if schema is not None and schema != "patchorder.lock/v1":
         raise PatchorderError(f"{path}: unsupported schema {schema!r}")
-    entries = data.get("entries") or {}
+    entries = data.get("entries", {})
     if not isinstance(entries, dict):
         raise PatchorderError(f"{path}: entries must be a mapping")
     loaded: dict[str, LockEntry] = {}
