@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -105,3 +107,32 @@ def test_scan_refuses_overwriting_a_read_only_input(
     assert captured.out == ""
     assert f"{flag} and {input_flag} must use different files" in captured.err
     assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize(("flag", "directory"), [("--output", False), ("--save-state", True)])
+def test_offline_scan_preserves_csaf_inputs(tmp_path, flag, directory):
+    root = Path(__file__).resolve().parents[1]
+    fixture = root / "examples" / "offline-scan"
+    advisories = tmp_path / "advisories"
+    advisories.mkdir()
+    advisory = advisories / "advisory.json"
+    original = (root / "src/patchorder/data/demo/csaf/fixture-openssl.json").read_bytes()
+    advisory.write_bytes(original)
+    destination = advisory
+    if directory:
+        destination = tmp_path / "linked-state.json"
+        try:
+            os.link(advisory, destination)
+        except (NotImplementedError, OSError) as exc:
+            pytest.skip(f"hardlink not available: {exc}")
+
+    result = subprocess.run([
+        sys.executable, "-m", "patchorder", "scan", "-i", str(fixture / "inventory.yaml"),
+        "-l", str(fixture / "inventory.lock.yaml"), "--offline", "--no-discover-cpes",
+        "--pinned-only", "--cache-dir", str(fixture / "cache"),
+        "--csaf", str(advisories if directory else advisory), flag, str(destination),
+    ], capture_output=True, text=True, check=False)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert f"{flag} and --csaf must use different files" in result.stderr
+    assert advisory.read_bytes() == destination.read_bytes() == original

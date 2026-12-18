@@ -11,7 +11,7 @@ from pathlib import Path
 from patchorder import __version__
 from patchorder.briefing import render
 from patchorder.cache import Cache
-from patchorder.csaf import load_csaf_path
+from patchorder.csaf import csaf_documents, load_csaf_document
 from patchorder.engine import live_scan, resolve_inventory, run_demo, utc_now
 from patchorder.errors import PatchorderError
 from patchorder.httpclient import HttpClient
@@ -306,12 +306,15 @@ def cmd_scan(args: argparse.Namespace) -> int:
         lock_path = sibling if sibling.exists() else None
     if args.output is not None and args.save_state is not None:
         _require_distinct_paths(args.output, "--output", args.save_state, "--save-state")
+    csaf_inputs = [document for path in args.csaf for document in csaf_documents(path)]
     for destination, flag in ((args.output, "--output"), (args.save_state, "--save-state")):
         if destination is None:
             continue
         _require_distinct_paths(destination, flag, args.inventory, "--inventory")
         if lock_path is not None:
             _require_distinct_paths(destination, flag, lock_path, "--lock")
+        for document in csaf_inputs:
+            _require_distinct_paths(destination, flag, document, "--csaf")
     if args.output is not None and args.state is not None:
         _require_distinct_paths(args.output, "--output", args.state, "--state")
     if args.llm and args.llm_preview:
@@ -337,9 +340,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
             except PatchorderError as exc:
                 print(f"warning: {exc}", file=sys.stderr)
     resolutions = resolve_inventory(inventory, lock, dictionary)
-    advisories = []
-    for path in args.csaf:
-        advisories.extend(load_csaf_path(path))
+    advisories = [load_csaf_document(document) for document in csaf_inputs]
     extra = []
     if args.csaf_provider:
         try:

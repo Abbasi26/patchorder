@@ -141,18 +141,16 @@ def load_csaf_document(path: Path) -> CsafAdvisory:
     )
 
 
-def load_csaf_path(path: Path) -> list[CsafAdvisory]:
+def csaf_documents(path: Path) -> list[Path]:
     if path.is_file():
-        return [load_csaf_document(path)]
+        return [path]
     if not path.is_dir():
         raise PatchorderError(f"CSAF path not found: {path}")
-    found: list[CsafAdvisory] = []
-    for item in sorted(path.glob("*.json")):
-        if item.name == "provider-metadata.json":
-            continue
-        found.append(load_csaf_document(item))
-    return found
+    return sorted(item for item in path.glob("*.json") if item.name != "provider-metadata.json")
 
+
+def load_csaf_path(path: Path) -> list[CsafAdvisory]:
+    return [load_csaf_document(item) for item in csaf_documents(path)]
 
 def _product_applies(product: CsafProduct, cpe_base: str, version: str, asset_product: str) -> tuple[bool, bool]:
     """Return (applies, version_specific)."""
