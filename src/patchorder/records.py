@@ -7,6 +7,8 @@ not version-aware (upstream issue 219); callers filter with the local matcher.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from patchorder.models import EpssScore, KevCatalog, KevEntry, Record
 
 
@@ -293,5 +295,13 @@ def dedupe_records(records: list[Record]) -> list[Record]:
             chosen[record.cve_id] = record
             continue
         if not current.configurations and record.configurations:
-            chosen[record.cve_id] = record
+            primary, secondary = record, current
+        else:
+            primary, secondary = current, record
+        chosen[record.cve_id] = replace(
+            primary,
+            cisa_exploit_add=primary.cisa_exploit_add or secondary.cisa_exploit_add,
+            cisa_name=primary.cisa_name or secondary.cisa_name,
+            cisa_action_due=primary.cisa_action_due or secondary.cisa_action_due,
+        )
     return list(chosen.values())
