@@ -229,18 +229,25 @@ def parse_nvd_cpe_hits(payload: dict) -> list[dict]:
     return hits
 
 
+def _epss_fraction(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    try:
+        fraction = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return fraction if 0.0 <= fraction <= 1.0 else None
+
+
 def parse_epss(payload: dict) -> dict[str, EpssScore]:
     found: dict[str, EpssScore] = {}
     for item in payload.get("data") or []:
         if not isinstance(item, dict) or not isinstance(item.get("cve"), str):
             continue
-        try:
-            probability = float(item["epss"])
-        except (KeyError, TypeError, ValueError):
+        probability = _epss_fraction(item.get("epss"))
+        if probability is None:
             continue
-        percentile = None
-        if item.get("percentile") is not None:
-            percentile = float(item["percentile"])
+        percentile = _epss_fraction(item.get("percentile"))
         found[item["cve"]] = EpssScore(item["cve"], probability, percentile, item.get("date"))
     return found
 
