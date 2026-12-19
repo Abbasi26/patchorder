@@ -68,7 +68,9 @@ def _parse_device_class(value: object, where: str) -> str:
     return parsed
 
 
-def load_inventory(path: Path, *, require_explicit_ids: bool = False) -> Inventory:
+def load_inventory(
+    path: Path, *, require_explicit_ids: bool = False, allow_empty: bool = False
+) -> Inventory:
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError) as exc:
@@ -83,8 +85,9 @@ def load_inventory(path: Path, *, require_explicit_ids: bool = False) -> Invento
     if not isinstance(name, str):
         raise PatchorderError(f"{path}: name must be a string")
     assets = mapping.get("assets")
-    if not isinstance(assets, list) or not assets:
-        raise PatchorderError(f"{path}: assets must be a non-empty list")
+    if not isinstance(assets, list) or (not allow_empty and not assets):
+        requirement = "a list" if allow_empty else "a non-empty list"
+        raise PatchorderError(f"{path}: assets must be {requirement}")
     used: set[str] = set()
     loaded: list[Asset] = []
     for index, raw in enumerate(assets, start=1):

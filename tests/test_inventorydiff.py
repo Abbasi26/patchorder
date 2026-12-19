@@ -115,3 +115,48 @@ def test_inventory_check_rejects_whitespace_only_explicit_id(tmp_path, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "id must not be blank" in captured.err
+
+
+def test_inventory_diff_blank_baseline_detects_first_exposed_group(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [])
+    after = _write(tmp_path / "after.yaml", [_asset("first-group", count=3, exposure="internet")])
+    assert main(["inventory", "diff", before, after, "--json", "--fail-on-exposure-growth"]) == 4
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert report["summary"] == {"added": 1, "removed": 0, "changed": 0}
+    assert [row["id"] for row in report["changes"]] == ["first-group"]
+    assert captured.err == 'gate: "first-group" internet-facing hosts: 0 -> 3\n'
+
+
+def test_inventory_diff_detects_removal_of_last_group(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [_asset("last-group")])
+    after = _write(tmp_path / "after.yaml", [])
+    assert main(["inventory", "diff", before, after, "--json", "--fail-on-change"]) == 4
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert report["summary"] == {"added": 0, "removed": 1, "changed": 0}
+    assert report["changes"][0]["id"] == "last-group"
+    assert captured.err == ""
+
+
+def test_inventory_diff_two_empty_snapshots_do_not_trip_gates(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [])
+    after = _write(tmp_path / "after.yaml", [])
+    assert main(["inventory", "diff", before, after, "--fail-on-exposure-growth", "--fail-on-change"]) == 0
+    captured = capsys.readouterr()
+    assert captured.out == "0 added, 0 removed, 0 changed\n"
+    assert captured.err == ""
+
+
+def test_inventory_diff_still_rejects_missing_assets_and_check_rejects_empty(tmp_path, capsys):
+    empty = _write(tmp_path / "empty.yaml", [])
+    invalid = tmp_path / "invalid.yaml"
+    invalid.write_text("name: Fictional inventory\n", encoding="utf-8")
+    assert main(["inventory", "diff", empty, str(invalid), "--json"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "invalid.yaml: assets must be a list" in captured.err
+    assert main(["inventory", "check", empty]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "assets must be a non-empty list" in captured.err

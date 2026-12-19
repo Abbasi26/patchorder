@@ -460,8 +460,8 @@ def cmd_inventory_from_csv(args: argparse.Namespace) -> int:
 def cmd_inventory_diff(args: argparse.Namespace) -> int:
     from patchorder.inventorydiff import compare, describe, exposure_growth
 
-    before = load_inventory(args.before, require_explicit_ids=True)
-    after = load_inventory(args.after, require_explicit_ids=True)
+    before = load_inventory(args.before, require_explicit_ids=True, allow_empty=True)
+    after = load_inventory(args.after, require_explicit_ids=True, allow_empty=True)
     report = compare(before, after)
     print(json.dumps(report, indent=2) if args.json else describe(report))
     growth = exposure_growth(before, after) if args.fail_on_exposure_growth else []
