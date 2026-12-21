@@ -24,6 +24,16 @@ from patchorder.sources import ENDPOINTS, CSAF_PROVIDER, LiveFetcher
 from patchorder.cpe import canonical_base
 
 
+def _positive_page_count(value: str) -> int:
+    try:
+        count = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a positive page count") from None
+    if count < 1:
+        raise argparse.ArgumentTypeError("must be a positive page count")
+    return count
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="patchorder",
@@ -65,7 +75,7 @@ def _parser() -> argparse.ArgumentParser:
     scan.add_argument("--no-discover-cpes", action="store_true")
     scan.add_argument(
         "--max-pages",
-        type=int,
+        type=_positive_page_count,
         default=2,
         help="NVD pages of 2000 CVEs per product version (default 2, oldest first)",
     )
@@ -329,7 +339,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
     previous = load_state(args.state) if args.state else None
     dictionary: dict[str, list[dict]] = {}
     client = _client(args)
-    fetcher = LiveFetcher(client, max_pages=max(1, args.max_pages))
+    fetcher = LiveFetcher(client, max_pages=args.max_pages)
     if not args.no_discover_cpes and not args.offline:
         for asset in inventory.assets:
             entry = lock.get(asset.id)
