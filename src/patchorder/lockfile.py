@@ -91,9 +91,18 @@ def load_state(path: Path | None) -> set[str] | None:
         data = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
         raise PatchorderError(f"{path} is not valid JSON: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise PatchorderError(f"{path} is not valid UTF-8: {exc}") from exc
+    except OSError as exc:
+        raise PatchorderError(f"cannot read state file {path}: {exc}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("cve_ids"), list):
         raise PatchorderError(f"{path}: expected cve_ids list")
-    return {str(item) for item in data["cve_ids"]}
+    if "schema" in data and data["schema"] != "patchorder.state/v1":
+        raise PatchorderError(f"{path}: unsupported state schema {data['schema']!r}")
+    for index, item in enumerate(data["cve_ids"], start=1):
+        if not isinstance(item, str) or not item or item != item.strip():
+            raise PatchorderError(f"{path}: cve_ids entry {index} must be a non-empty trimmed string")
+    return set(data["cve_ids"])
 
 
 def dump_state(cve_ids: list[str], generated_at: str) -> str:
