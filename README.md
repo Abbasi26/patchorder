@@ -198,7 +198,7 @@ entries:
     origin: user
 ```
 
-The lock stores vendor and product, not the version. The version stays in the inventory and is compared on every run.
+The lock stores vendor and product, not the version. The version stays in the inventory and is compared on every run. An explicitly supplied lock file for `scan` or `inventory check` must exist; a typo fails before scanning instead of silently ignoring pins. If no lock is supplied, the sibling lock is optional. `resolve --write` can still create a new lock file.
 
 ```bash
 python -m patchorder scan -i inventory.yaml -l inventory.lock.yaml --format md
