@@ -72,9 +72,18 @@ def load_inventory(
     path: Path, *, require_explicit_ids: bool = False, allow_empty: bool = False
 ) -> Inventory:
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise PatchorderError(f"cannot read inventory {path}: {exc}") from exc
+    return parse_inventory(text, path, require_explicit_ids=require_explicit_ids, allow_empty=allow_empty)
+
+
+def parse_inventory(
+    text: str, path: Path, *, require_explicit_ids: bool = False, allow_empty: bool = False
+) -> Inventory:
+    """Validate inventory YAML, including newly generated text before it is saved."""
+    try:
+        data = yaml.safe_load(text)
     except yaml.YAMLError as exc:
         raise PatchorderError(f"{path} is not valid YAML: {exc}") from exc
     mapping = _require_mapping(data, path)

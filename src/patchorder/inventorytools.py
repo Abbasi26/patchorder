@@ -12,7 +12,7 @@ from pathlib import Path
 from patchorder.cpe import parse_cpe
 from patchorder.engine import resolve_inventory
 from patchorder.errors import PatchorderError
-from patchorder.inventory import load_inventory
+from patchorder.inventory import load_inventory, parse_inventory
 from patchorder.lockfile import default_lock_path, load_lock
 from patchorder.versions import version_is_comparable
 
@@ -155,4 +155,8 @@ def csv_to_inventory(text: str, name: str, default_owner: str = "unassigned", de
             rendered = str(value) if isinstance(value, int) else json.dumps(value, ensure_ascii=False)
             lines.append(f"  {'- ' if first else '  '}{key}: {rendered}")
             first = False
-    return "\n".join(lines) + "\n"
+    rendered = "\n".join(lines) + "\n"
+    # A successful import must be loadable by the scanner. Validate before
+    # returning text to the CLI, which may replace an existing inventory.
+    parse_inventory(rendered, Path("generated CSV inventory"))
+    return rendered

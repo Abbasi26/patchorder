@@ -348,3 +348,40 @@ def test_csv_import_keeps_named_extras_and_blank_trailing_cells():
     data = yaml.safe_load(csv_to_inventory("product,version,comment\nExample,1.0,ignore this,\n", "Sample"))
     assert data["assets"][0]["product"] == "Example"
     assert data["assets"][0]["version"] == "1.0"
+
+
+@pytest.mark.parametrize(
+    ("payload", "extra_args", "message"),
+    [
+        ("product,version,count\nExample,1.10,-1\n", [], "count must be a non-negative integer"),
+        ("id,product,version\na,Example,1.10\na,Other,2.0\n", [], "duplicates id a"),
+        ("product,version,device_class\nExample,1.10,unknown\n", [], "device_class"),
+        ("product,version\n" + "x" * 81 + ",1.10\n", [], "product is longer than 80 characters"),
+        ("product,version\nExample,1.10\n", ["--owner", " "], "owner must be a string"),
+    ],
+)
+def test_csv_import_validates_generated_inventory_before_emitting(tmp_path, capsys, payload, extra_args, message):
+    src = tmp_path / "input.csv"
+    src.write_text(payload, encoding="utf-8")
+    out = tmp_path / "inventory.yaml"
+    out.write_bytes(b"existing reviewed inventory")
+    args = ["inventory", "from-csv", str(src), *extra_args]
+    for suffix in ([], ["--output", str(out)]):
+        assert main(args + suffix) == 1
+        result = capsys.readouterr()
+        assert result.out == "" and message in result.err
+        assert out.read_bytes() == b"existing reviewed inventory"
+
+
+def test_csv_import_valid_generated_ids_and_zero_count(tmp_path, capsys):
+    src = tmp_path / "input.csv"
+    src.write_text("product,version,count,device_class\nExample,1.10,0,windows-client\nExample,1.10,2,windows\n",
+                   encoding="utf-8")
+    out = tmp_path / "inventory.yaml"
+    assert main(["inventory", "from-csv", str(src), "--output", str(out)]) == 0
+    assets = load_inventory(out).assets
+    assert len({a.id for a in assets}) == 2
+    assert [a.version for a in assets] == ["1.10", "1.10"]
+    assert [a.count for a in assets] == [0, 2]
+    assert [a.device_class for a in assets] == ["windows", "windows"]
+    assert capsys.readouterr().out == ""
