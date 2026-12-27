@@ -21,8 +21,10 @@ def default_lock_path(inventory_path: Path) -> Path:
 
 
 def load_lock(path: Path | None) -> dict[str, LockEntry]:
-    if path is None or not path.exists():
+    if path is None:
         return {}
+    if not path.exists():
+        raise PatchorderError(f"lock file not found: {path}")
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except UnicodeDecodeError as exc:

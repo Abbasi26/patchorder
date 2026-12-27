@@ -37,8 +37,10 @@ class InventoryNote:
 def check_inventory(path: Path, lock_path: Path | None = None) -> list[InventoryNote]:
     """Load the inventory (errors raise) and report what a scan would not be able to decide."""
     inventory = load_inventory(path)
-    lock_path = lock_path or default_lock_path(path)
-    lock = load_lock(lock_path if lock_path.exists() else None)
+    if lock_path is None:
+        sibling = default_lock_path(path)
+        lock_path = sibling if sibling.exists() else None
+    lock = load_lock(lock_path)
     notes: list[InventoryNote] = []
     for asset_id in sorted(set(lock) - {a.id for a in inventory.assets}):
         notes.append(InventoryNote("warning", asset_id, "lock file pins an id that is not in the inventory"))
