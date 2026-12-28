@@ -280,3 +280,40 @@ def test_resolve_refuses_to_replace_inventory_with_lock(tmp_path, capsys, alias)
     ]) == 2
     assert "--inventory and --lock must use different files" in capsys.readouterr().err
     assert inventory.read_text(encoding="utf-8") == original
+
+
+@pytest.mark.parametrize("write", [False, True])
+@pytest.mark.parametrize(
+    ("pins", "message"),
+    [
+        (["example-edge-prox=cpe:2.3:a:f5:nginx"], "unknown inventory asset"),
+        (
+            ["example-edge-proxy=cpe:2.3:a:f5:nginx", "example-edge-proxy =cpe:2.3:a:nginx:nginx"],
+            "repeats inventory asset",
+        ),
+    ],
+)
+@pytest.mark.parametrize("existing", [False, True])
+def test_resolve_refuses_invalid_explicit_asset_pins(tmp_path, capsys, write, pins, message, existing):
+    fixture = ROOT / "examples" / "offline-scan"
+    lock = tmp_path / "lock.yaml"
+    original = (fixture / "inventory.lock.yaml").read_bytes()
+    if existing:
+        lock.write_bytes(original)
+
+    args = [
+        "resolve", "-i", str(fixture / "inventory.yaml"), "-o", str(lock),
+        "--offline", "--non-interactive",
+    ]
+    if write:
+        args.append("--write")
+    for pin in pins:
+        args.extend(["--accept", pin])
+    assert main(args) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert message in captured.err
+    if existing:
+        assert lock.read_bytes() == original
+    else:
+        assert not lock.exists()

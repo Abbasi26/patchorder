@@ -205,13 +205,18 @@ def cmd_demo(args: argparse.Namespace) -> int:
     return _apply_gates(report, gates)
 
 
-def _parse_accept(items: list[str]) -> dict[str, LockEntry]:
+def _parse_accept(items: list[str], asset_ids: set[str]) -> dict[str, LockEntry]:
     accepted: dict[str, LockEntry] = {}
     for item in items:
         if "=" not in item:
             raise PatchorderError(f"--accept must look like id=cpe:2.3:... ({item})")
         asset_id, cpe = item.split("=", 1)
-        accepted[asset_id.strip()] = LockEntry(
+        asset_id = asset_id.strip()
+        if asset_id not in asset_ids:
+            raise PatchorderError(f"--accept refers to an unknown inventory asset: {asset_id!r}", code=2)
+        if asset_id in accepted:
+            raise PatchorderError(f"--accept repeats inventory asset: {asset_id!r}", code=2)
+        accepted[asset_id] = LockEntry(
             cpe=canonical_base(cpe),
             pinned=True,
             origin="user",
@@ -226,7 +231,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     if args.write:
         _require_distinct_paths(args.inventory, "--inventory", lock_path, "--lock")
     existing = load_lock(lock_path if lock_path.exists() else None)
-    accepted = _parse_accept(args.accept)
+    accepted = _parse_accept(args.accept, {asset.id for asset in inventory.assets})
     dictionary: dict[str, list[dict]] = {}
     discover = not args.no_discover_cpes and not args.offline
     if discover:
