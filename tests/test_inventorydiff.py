@@ -160,3 +160,36 @@ def test_inventory_diff_still_rejects_missing_assets_and_check_rejects_empty(tmp
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "assets must be a non-empty list" in captured.err
+
+
+def test_inventory_diff_refuses_duplicate_exposure_before_gate(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [_asset("edge")])
+    after = tmp_path / "after.yaml"
+    after.write_text(yaml.safe_dump({"assets": [_asset("edge", exposure="internet")]})
+                     .replace("exposure: internet", 'exposure: internet\n  "exposure": internal'), encoding="utf-8")
+    assert main(["inventory", "diff", before, str(after), "--json", "--fail-on-exposure-growth"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "duplicate inventory field" in captured.err
+    assert "Traceback" not in captured.err
+    assert main(["inventory", "check", str(after)]) == 1
+    assert "duplicate inventory field" in capsys.readouterr().err
+
+
+def test_inventory_rejects_duplicate_assets_and_merged_anchor_fields(tmp_path, capsys):
+    path = tmp_path / "duplicate.yaml"
+    for raw in ("assets: []\nassets: []\n", "defaults: &defaults {count: 1, count: 2}\nassets: []\n"):
+        path.write_text(raw, encoding="utf-8")
+        assert main(["inventory", "check", str(path)]) == 1
+        assert "duplicate inventory field" in capsys.readouterr().err
+
+
+def test_inventory_allows_explicit_override_of_yaml_merge(tmp_path, capsys):
+    before = _write(tmp_path / "before.yaml", [_asset("edge")])
+    after = tmp_path / "after.yaml"
+    after.write_text("defaults: &defaults {count: 2, exposure: internal}\n"
+                     "assets:\n- <<: *defaults\n  id: edge\n  product: Example product\n"
+                     "  vendor: Example vendor\n  version: '1.0'\n  owner: example-team\n"
+                     "  exposure: internet\n", encoding="utf-8")
+    assert main(["inventory", "diff", before, str(after), "--fail-on-exposure-growth"]) == 4
+    assert 'internet-facing hosts: 0 -> 2' in capsys.readouterr().err
