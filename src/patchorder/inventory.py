@@ -15,6 +15,39 @@ _DEVICE_CLASSES = {"windows": "windows", "windows-client": "windows", "windows-s
 _SLUG = re.compile(r"[^a-z0-9]+")
 
 
+class _InventoryLoader(yaml.SafeLoader):
+    """Reject repeated explicit fields before YAML merge keys are expanded."""
+
+    def get_single_data(self):
+        node = self.get_single_node()
+        if node is None:
+            return None
+        pending = [node]
+        visited = set()
+        while pending:
+            current = pending.pop()
+            if current in visited:
+                continue
+            visited.add(current)
+            if isinstance(current, yaml.MappingNode):
+                fields = set()
+                for key, value in current.value:
+                    if isinstance(key, yaml.ScalarNode) and key.tag in {
+                        "tag:yaml.org,2002:str", "tag:yaml.org,2002:merge"
+                    }:
+                        identity = (key.tag, key.value)
+                        if identity in fields:
+                            raise yaml.constructor.ConstructorError(
+                                "while reading inventory mapping", current.start_mark,
+                                "duplicate inventory field", key.start_mark,
+                            )
+                        fields.add(identity)
+                    pending.extend((key, value))
+            elif isinstance(current, yaml.SequenceNode):
+                pending.extend(current.value)
+        return self.construct_document(node)
+
+
 def _require_mapping(data: object, path: Path) -> dict:
     if not isinstance(data, dict):
         raise PatchorderError(f"{path}: inventory file must be a mapping")
@@ -83,7 +116,7 @@ def parse_inventory(
 ) -> Inventory:
     """Validate inventory YAML, including newly generated text before it is saved."""
     try:
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=_InventoryLoader)
     except yaml.YAMLError as exc:
         raise PatchorderError(f"{path} is not valid YAML: {exc}") from exc
     mapping = _require_mapping(data, path)
